@@ -19,13 +19,15 @@ check: fmt clippy test
 fmt:
 	$(CARGO) fmt --all -- --check
 
+# --locked keeps CI (and local runs) honest: a stale Cargo.lock fails instead
+# of being silently rewritten. scripts/build.sh already does the same.
 clippy:
-	$(CARGO) clippy --all-targets -- -D warnings
-	$(CARGO) clippy --no-default-features --all-targets -- -D warnings
+	$(CARGO) clippy --locked --all-targets -- -D warnings
+	$(CARGO) clippy --locked --no-default-features --all-targets -- -D warnings
 
 test:
-	$(CARGO) test --all-targets
-	$(CARGO) test --no-default-features --all-targets
+	$(CARGO) test --locked --all-targets
+	$(CARGO) test --locked --no-default-features --all-targets
 
 list-targets:
 	bash scripts/build.sh --list

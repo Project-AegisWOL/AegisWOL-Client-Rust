@@ -1,0 +1,115 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+# The cross-compilation matrix is the expensive part of this workflow; keep
+# only the newest run for a given ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: fmt / clippy / tests (stable)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The runner already ships a full stable toolchain. Only add components;
+      # re-installing it with --profile minimal would drop/replace rustc+cargo.
+      - name: Select Rust stable with rustfmt and clippy
+        run: |
+          rustup default stable
+          rustup component add rustfmt clippy --toolchain stable
+          rustc --version
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}
+          restore-keys: check-${{ runner.os }}-
+      - name: Discover the OS x Arch build matrix
+        run: make list-targets
+      - name: Formatting
+        run: make fmt
+      - name: Clippy (TLS and no-TLS)
+        run: make clippy
+      - name: Tests (TLS and no-TLS)
+        run: make test
+
+  msrv:
+    name: MSRV (rustc 1.87)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install Rust 1.87.0
+        run: rustup toolchain install 1.87.0 --profile minimal --no-self-update
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: msrv-${{ runner.os }}-1.87-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}
+          restore-keys: msrv-${{ runner.os }}-
+      # The locked dependency set is part of the MSRV contract: never let a
+      # silent resolver update raise the compiler floor declared in Cargo.toml.
+      - name: Check locked dependency graph (TLS and no-TLS)
+        run: |
+          cargo +1.87.0 check --locked --all-targets
+          cargo +1.87.0 check --locked --all-targets --no-default-features
+
+  build:
+    name: cross-build / package (8 pairs, TLS + no-TLS)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Select Rust stable and add the four musl targets
+        run: |
+          rustup default stable
+          rustup target add --toolchain stable \
+            armv7-unknown-linux-musleabi \
+            armv7-unknown-linux-musleabihf \
+            aarch64-unknown-linux-musl \
+            x86_64-unknown-linux-musl
+          rustc --version
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}
+          restore-keys: build-${{ runner.os }}-
+      - name: Build and package the full matrix
+        run: |
+          # build.rs embeds this epoch and the tarball helper uses it for mtime.
+          # Derive it from the commit so the same SHA always yields the same bits.
+          SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)"
+          export SOURCE_DATE_EPOCH
+          bash scripts/build.sh --both-tls
+      - name: Verify artifacts
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          bin="dist/bin/aegiswol-client-x86_64-unknown-linux-musl"
+          ldd_output="$(ldd "$bin" 2>&1 || true)"
+          grep -Eq 'statically linked|not a dynamic executable' <<< "$ldd_output" || {
+            echo "::error::$bin is not statically linked: $ldd_output"
+            exit 1
+          }
+          "$bin" version
+          echo "verified $(wc -l < dist/SHA256SUMS.txt) artifacts"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aegiswol-client-dist-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
