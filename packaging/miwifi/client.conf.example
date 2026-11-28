@@ -1,0 +1,31 @@
+# AegisWOL Client Rust configuration for Xiaomi MiWiFi (XiaoQiang)
+# Install location: /data/aegiswol/client.conf (chmod 0600)
+
+# Base URL of your AegisWOL Server
+server_url = https://wol.example.com
+
+# Client ID registered via `aegiswol addclient --name <id>`
+client_id = miwifi-router-01
+
+# 32-byte standard Base64 PSK (or point psk_file to /data/aegiswol/psk with chmod 0600)
+psk = REPLACE_WITH_32_BYTE_BASE64_PSK_FROM_ADDCLIENT==
+
+# Bind WOL UDP broadcast socket to LAN bridge (avoids br-miot / WAN interfaces on MiWiFi)
+interface = br-lan
+
+# Number of 102-byte magic packets sent per wake task (1..5)
+wol_repeat = 1
+
+# HTTP timeout ladder
+connect_timeout_secs = 10
+read_timeout_secs = 35
+keepalive_idle_secs = 55
+
+# Some routers may boot at 1970-01-01 before NTP syncs; `auto` degrades to `no_time`
+# while clock is implausible and returns to `strict` once NTP updates the clock.
+tls_verify = auto
+
+# Optional: SPKI SHA-256 pin(s) for self-signed servers (`aegiswol-client tls-pin <url>`)
+# tls_pin_sha256 = sha256//...
+
+log_level = info

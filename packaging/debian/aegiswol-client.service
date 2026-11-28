@@ -1,0 +1,33 @@
+[Unit]
+Description=AegisWOL v1 Wake-on-LAN Device Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aegiswol
+Group=aegiswol
+ExecStartPre=/usr/bin/aegiswol-client check-config --config /etc/aegiswol/client.conf
+ExecStart=/usr/bin/aegiswol-client run --config /etc/aegiswol/client.conf
+Restart=always
+RestartSec=5
+
+# Allow SO_BINDTODEVICE (--interface / interface=...) without running as root.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+
+# Filesystem & process hardening (aegiswol-client keeps all runtime state in RAM).
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ReadOnlyPaths=/etc/aegiswol
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+	configure)
+		if ! getent group aegiswol >/dev/null 2>&1; then
+			addgroup --system aegiswol >/dev/null 2>&1 || groupadd --system aegiswol
+		fi
+		if ! getent passwd aegiswol >/dev/null 2>&1; then
+			adduser --system --ingroup aegiswol --home /nonexistent --no-create-home --shell /usr/sbin/nologin aegiswol >/dev/null 2>&1 \
+				|| useradd --system --gid aegiswol --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin aegiswol
+		fi
+
+		install -d -m 0750 -o root -g aegiswol /etc/aegiswol
+		if [ ! -f /etc/aegiswol/client.conf ] && [ -f /etc/aegiswol/client.conf.example ]; then
+			install -m 0600 -o aegiswol -g aegiswol /etc/aegiswol/client.conf.example /etc/aegiswol/client.conf
+		fi
+
+		if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+			systemctl daemon-reload >/dev/null 2>&1 || true
+		fi
+		;;
+esac

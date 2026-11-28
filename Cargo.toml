@@ -1,0 +1,84 @@
+[package]
+name = "aegiswol-client"
+version = "0.2.0"
+edition = "2021"
+# `usize::is_multiple_of` (validators.rs) requires 1.87; also uses is_some_and,
+# OnceLock, div_ceil and let-else. Verified with rustc 1.100.
+rust-version = "1.87"
+description = "AegisWOL v1 Rust device client for OpenWrt, MiWiFi, and Debian Linux"
+license = "MIT"
+build = "build.rs"
+
+[[bin]]
+name = "aegiswol-client"
+path = "src/main.rs"
+
+[features]
+default = ["tls"]
+tls = [
+    "dep:rustls",
+    "dep:rustls-rustcrypto",
+    "dep:webpki-roots",
+    "dep:sha2",
+]
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.2"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = { version = "1", features = ["derive"] }
+
+# Optional 100% pure-Rust TLS stack (zero C dependencies, cross-compiles cleanly with rust-lld)
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"], optional = true }
+rustls-rustcrypto = { version = "0.0.2-alpha", optional = true }
+webpki-roots = { version = "1", optional = true }
+sha2 = { version = "0.10", default-features = false, optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Size-optimise our own code, but speed-optimise the public-key / AEAD hot paths so TLS
+# handshakes stay cheap on slow single-core MIPS/ARM routers.
+[profile.release.package.rsa]
+opt-level = 3
+[profile.release.package.num-bigint-dig]
+opt-level = 3
+[profile.release.package.crypto-bigint]
+opt-level = 3
+[profile.release.package.p256]
+opt-level = 3
+[profile.release.package.p384]
+opt-level = 3
+[profile.release.package.primeorder]
+opt-level = 3
+[profile.release.package.elliptic-curve]
+opt-level = 3
+[profile.release.package.ecdsa]
+opt-level = 3
+[profile.release.package.curve25519-dalek]
+opt-level = 3
+[profile.release.package.x25519-dalek]
+opt-level = 3
+[profile.release.package.ed25519-dalek]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.ghash]
+opt-level = 3
+[profile.release.package.polyval]
+opt-level = 3
