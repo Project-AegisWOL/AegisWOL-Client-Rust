@@ -137,6 +137,12 @@ struct VerifiedResponse {
     acks_confirmed: Vec<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operation {
+    Poll,
+    Report,
+}
+
 #[derive(Clone, Copy)]
 struct AckMeta {
     first_seen_ms: u64,
@@ -853,14 +859,39 @@ where
 
     /// Execute one complete challenge (if needed) + `/api/v1/client/poll` cycle.
     pub fn poll_once(&mut self) -> StepOutcome {
-        let post = match self.send_encrypted_post("/api/v1/client/poll", "poll", AAD_POLL_REQUEST) {
+        self.step(Operation::Poll)
+    }
+
+    /// Execute one immediate `/api/v1/client/report` call to flush ACKs/failures.
+    pub fn report_once(&mut self) -> StepOutcome {
+        self.step(Operation::Report)
+    }
+
+    fn step(&mut self, operation: Operation) -> StepOutcome {
+        let (endpoint, kind, request_aad, response_kind, response_aad) = match operation {
+            Operation::Poll => (
+                "/api/v1/client/poll",
+                "poll",
+                AAD_POLL_REQUEST,
+                "poll_response",
+                AAD_POLL_RESPONSE,
+            ),
+            Operation::Report => (
+                "/api/v1/client/report",
+                "report",
+                AAD_REPORT_REQUEST,
+                "report_response",
+                AAD_REPORT_RESPONSE,
+            ),
+        };
+        let is_poll = operation == Operation::Poll;
+        let post = match self.send_encrypted_post(endpoint, kind, request_aad) {
             Ok(p) => p,
             Err(outcome) => return outcome,
         };
 
         let verified =
-            match self.verify_and_decrypt_response(&post, AAD_POLL_RESPONSE, "poll_response", true)
-            {
+            match self.verify_and_decrypt_response(&post, response_aad, response_kind, is_poll) {
                 Ok(v) => v,
                 Err(outcome) => return outcome,
             };
@@ -871,6 +902,10 @@ where
             acks_confirmed: verified.acks_confirmed,
             ..StepOutcome::default()
         };
+
+        if !is_poll {
+            return outcome;
+        }
 
         if let Some(tasks) = verified.inner.get("tasks").and_then(Value::as_array) {
             for task in tasks {
@@ -890,32 +925,6 @@ where
         );
 
         outcome
-    }
-
-    /// Execute one immediate `/api/v1/client/report` call to flush ACKs/failures.
-    pub fn report_once(&mut self) -> StepOutcome {
-        let post =
-            match self.send_encrypted_post("/api/v1/client/report", "report", AAD_REPORT_REQUEST) {
-                Ok(p) => p,
-                Err(outcome) => return outcome,
-            };
-
-        let verified = match self.verify_and_decrypt_response(
-            &post,
-            AAD_REPORT_RESPONSE,
-            "report_response",
-            false,
-        ) {
-            Ok(v) => v,
-            Err(outcome) => return outcome,
-        };
-
-        StepOutcome {
-            ok: true,
-            status_code: Some(200),
-            acks_confirmed: verified.acks_confirmed,
-            ..StepOutcome::default()
-        }
     }
 
     fn has_pending_delivery(&self) -> bool {
